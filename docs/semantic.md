@@ -125,10 +125,16 @@ node assets/runner.mjs render  --spec '<json>'
 - 主实现：`src/index.ts`（三工具 + runner 调用）
 - 编排实现：`assets/runner.mjs`（零外部依赖：node 内置 + 全局 fetch/WebSocket）
 - 出帧页：`assets/page/index.html` + `assets/page/main.js`
-- 引擎 bundle：`assets/engine/reze-engine.js`（`reze-engine@0.56.11` 的 esbuild 打包产物，MIT；**打包命令写在 README**）
+- 引擎 bundle：`assets/engine/reze-engine.js`（**`reze-engine@0.74.2`** 的 esbuild 打包产物，MIT；**打包命令写在 README**；0.56.11 时代的产物留作 `reze-engine@0.56.11.bak.js`）
 - 未实现/未验证部分**显式标注**：① 4K 出片未实测（只测 1080p）② 声音轨未支持（VMD 无音频；要配乐需另加 ffmpeg 混流）③ **单舞台**——只支持一个额外的具名槽位 `stage`（多道具/多角色同场仍未支持）
 
 ## 9 · 实践修订记录
+
+- **2026-12-08 依赖更新（引擎 0.56.11 → 0.74.2，插件 0.1.1 → 0.2.0）**：上游 `reze-engine` 已到 **0.74.2**，而本仓内置 bundle 停在 **0.56.11**（2026-09-18 打的），跨度 **18 个次版本**；插件代码却一路更到 2026-11-09（`deferLoading`、`pure.ts`、失败面修复）——**代码在往前，引擎没跟**。
+  - **先立闸门再换**：从 `assets/page/main.js` 抽出全部 40 个 `engine.<方法>`，在新旧 bundle 里各数一次 ⇒ **40/40 全在**，无断点，才动手。这正是本技能「能力探测优先于版本号」的用法：版本号只说明该换，能不能换由 API 面回答。
+  - **A/B 实测**（同模型 reze.pmx / 同动作 01-baby.vmd / at=6 / 960×540）：bbox 三项**逐字相同**（w=16.02 · h=20.93 · d=3.4）· 耗时 3,227 → 3,242 ms · 字节 58,493 → **57,245**（−2.1%）。几何不变、像素微差 = 渲染管线微调，不是崩。
+  - **生效路径**：bundle 由 `assets/runner.mjs`（被 spawn 的独立文件）每次从磁盘读，**换完立即生效，不需要重启**——与「配置锚点在启动时读、必须重启」是两条路。判据：A/B 产物字节确实变了。
+  - 回滚点：`assets/engine/reze-engine@0.56.11.bak.js`（同目录，改名即可复原）。
 
 - **2026-10-08 实践回修（配置锚点腐化 + 失败面契约）**：`reze_status` 一直报「输出契约错」（`value.assetRoot must be a string`），且所有出片路径都会 `fail("asset-missing")`——两个原因叠在一起：
   - **配置锚点腐化**：profile 里 `assetRoot: E:/alice/media/mmd-assets`，而资产随目录治理搬到了 `E:/alice/assets/media/mmd-assets`（**少一段 `assets/`**）。runner L88 `exists(conf.assetRoot)` 失败 ⇒ assetRoot 塌成空 ⇒ 全链只读空表。**同族第三例**（前两例：skill-forge 的 `mirrorCheckScript`、preset-ops 的 `presetDir`）⇒ 已建通用扫描器 `scripts/check-config-paths.py`。

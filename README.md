@@ -11,7 +11,7 @@
 # dsh-reze-render
 
 <p align="center">
-  <a href="https://github.com/jonah791/dsh-reze-render"><img src="https://img.shields.io/badge/version-0.1.1-blue" alt="version"></a>
+  <a href="https://github.com/jonah791/dsh-reze-render"><img src="https://img.shields.io/badge/version-0.2.0-blue" alt="version"></a>
   <img src="https://img.shields.io/badge/License-MIT-green" alt="license">
   <img src="https://img.shields.io/badge/TypeScript-3178C6" alt="TypeScript">
 </p>
@@ -86,11 +86,12 @@ reze_render   model=models/reze/reze.pmx motion=animations/IRIS\ OUT.vmd seconds
 ## 技术要点（踩过的坑，写进实现）
 
 1. **无头浏览器必须带 `--no-sandbox`**：只加 `--enable-unsafe-webgpu` 时 `navigator.gpu` 根本不存在，加 `--no-sandbox` 才拿得到 adapter（本机 Intel gen-12lp 实测）。这条配方来自 reze 引擎自带的 `tools/validate-wgsl.mjs`。
-2. **引擎 npm 包不能直接被浏览器 import**：`reze-engine` 的 `dist/` 相对 import 不带扩展名（给打包器看的）。本仓内置 `assets/engine/reze-engine.js`（`reze-engine@0.56.11` 的 esbuild 打包产物）：
+2. **引擎 npm 包不能直接被浏览器 import**：`reze-engine` 的 `dist/` 相对 import 不带扩展名（给打包器看的）。本仓内置 `assets/engine/reze-engine.js`（**`reze-engine@0.74.2`** 的 esbuild 打包产物；0.56.11 时代的旧产物留作 `reze-engine@0.56.11.bak.js` 可对照）：
    ```bash
-   npm i reze-engine@0.56.11 esbuild && echo 'export * from "reze-engine"' > entry.js
+   npm i reze-engine@0.74.2 esbuild && echo 'export * from "reze-engine"' > entry.js
    npx esbuild entry.js --bundle --format=esm --outfile=assets/engine/reze-engine.js --loader:.wgsl=text
    ```
+   ⚠ **升级引擎前先做 API 面比对**：从 `assets/page/main.js` 抽出全部 `engine.<方法>`，在新旧 bundle 里各数一次——名字消失就是断点。2026-12-08 实测 40 个方法在 0.56.11 与 0.74.2 里**全都在**，才敢换。
 3. **`setCameraTarget` 有两个重载、运行时 duck-typing 分派**：传数组会被当成 Model 重载，随后崩在 `m.getBoneWorldPosition is not a function`。本插件只用数值机位旋钮（`distance/alpha/beta`）。
 4. **帧数据不经过模型上下文**：出帧页把 PNG `POST` 回本地临时服务器落盘，工具只回路径与读数。一次 240 帧若不这么做，上下文会被烧穿。
 5. **进程自清理**：运行结束（含失败路径）按 PID 树 kill 自己启动的浏览器并删临时 profile——**只杀自己启动的那个 PID**，不按进程名清场。
@@ -98,7 +99,9 @@ reze_render   model=models/reze/reze.pmx motion=animations/IRIS\ OUT.vmd seconds
 ## 语义文档与验收
 
 - 语义文档：`docs/semantic.md`（定位/不变量/契约/边界/可证伪验收/未决问题）
-- 端到端实测（本机）：`reze_status` ready=true（Chrome + ffmpeg 8.1 + bundle + 资产根，4 模型 / 12 动作）；`reze_preview` 4.9 s 出 960×540 PNG；`reze_render` 1920×1080 / 4 s / 120 帧，**帧间变化 1.0**、时长与帧数自洽、产物 573 KB，全程 15.4 s
+- 端到端实测（本机，2026-12-08，引擎 0.74.2）：`reze_status` ready=true · **models 278 / motions 37 / missing=[]**；`reze_preview`（reze.pmx + 01-baby.vmd @6s）**960×540 / 57,245 B / 3.24 s**，bbox 高 20.93。
+- 历史读数（2026-09-18，引擎 0.56.11）：`reze_status` ready=true（4 模型 / 12 动作）；`reze_preview` 4.9 s 出 960×540；`reze_render` 1920×1080 / 4 s / 120 帧，**帧间变化 1.0**、产物 573 KB，全程 15.4 s
+- 引擎升级 A/B（2026-12-08 · 0.56.11 → 0.74.2）：同参数同一帧，**bbox 三项逐字相同**（w=16.02 / h=20.93 / d=3.4）、耗时 3.23 → 3.24 s、字节 58,493 → 57,245（−2.1%，渲染管线微调，非崩）
 
 ## 版权
 
